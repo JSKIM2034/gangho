@@ -1,0 +1,3 @@
+source/.godot/
+__pycache__/
+*.tmp
