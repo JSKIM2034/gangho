@@ -1338,6 +1338,14 @@ func modal(title: String, text: String, buttons: Array, content: Control = null,
 	sc.size = Vector2(w, h)
 	sc.position = Vector2((sz.x - w) / 2.0, (sz.y - h) / 2.0)
 
+func _scroll_modal_top() -> void:
+	for ch in overlay.get_children():
+		if ch is ScrollContainer and not ch.is_queued_for_deletion() and ch.scroll_vertical > 0:
+			var tw = create_tween()
+			tw.tween_property(ch, "scroll_vertical", 0, 0.25).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			await tw.finished
+			return
+
 func close_modal() -> void:
 	for c in overlay.get_children():
 		c.queue_free()
@@ -1997,6 +2005,8 @@ func _duel_go() -> void:
 		blocker.pressed.connect(func(): stg.speed = 0.3)
 		overlay.add_child(blocker)
 		overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+		# 출수하면 전투 무대가 보이게 맨 위로 부드럽게 올린다 (아래 무공 카드를 누르다 보면 무대가 화면 밖에 있음)
+		await _scroll_modal_top()
 		var dealt = hpb_before - float(duel_st.hp_b)
 		var taken = hp_before - float(duel_st.hp_a)
 		await stg.play(steps, dealt, taken, crit, tr_ui(intent_before), taken >= 0.5, float(duel_st.hp_a), float(duel_st.hp_b))
