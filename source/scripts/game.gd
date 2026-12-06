@@ -59,22 +59,64 @@ func _blank(nm: String, age: int) -> Dictionary:
 	s.next_id += 1
 	return d
 
+# 웹: 파일(user://)은 브라우저 IndexedDB에 조금 늦게 옮겨 적혀서, 그 사이 창이 꺼지거나
+# 휴대폰 브라우저가 페이지를 다시 불러오면 저장이 사라질 수 있다(2026-12-06 사용자가 겪음).
+# 그래서 같은 내용을 localStorage에도 바로 적어 두고, 불러올 때 둘 중 더 최근(saved_at) 것을 쓴다.
+const LS_SAVE := "gangho_save"
+const LS_ENDINGS := "gangho_endings"
+
+static func ls_get(key: String) -> String:
+	if not OS.has_feature("web"):
+		return ""
+	var t = JavaScriptBridge.eval("(function(){try{return localStorage.getItem('%s')||''}catch(e){return ''}})()" % key, true)
+	return t if t is String else ""
+
+static func ls_set(key: String, txt: String) -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("(function(){try{localStorage.setItem('%s', %s)}catch(e){}})()" % [key, JSON.stringify(txt)], true)
+
+static func ls_remove(key: String) -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("(function(){try{localStorage.removeItem('%s')}catch(e){}})()" % key, true)
+
+# 화면 쪽(main.gd)이 아직 못 본 팝업(비무대회, 사건 등)을 저장에 함께 넣어,
+# 도중에 페이지가 다시 열려도 그 자리부터 이어 하게 한다. var_to_str 문자열.
+var pending_fn: Callable = Callable()
+
 func save() -> void:
+	s["saved_at"] = Time.get_unix_time_from_system()
+	if pending_fn.is_valid():
+		s["pending"] = pending_fn.call()
+	var txt := JSON.stringify(s)
 	var f = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify(s))
+		f.store_string(txt)
+		f.close()
+	ls_set(LS_SAVE, txt)
 
 func has_save() -> bool:
-	return FileAccess.file_exists(SAVE_PATH)
+	return FileAccess.file_exists(SAVE_PATH) or ls_get(LS_SAVE) != ""
 
-func load_game() -> bool:
-	if not has_save():
-		return false
+func _read_save_file() -> Variant:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return null
 	var f = FileAccess.open(SAVE_PATH, FileAccess.READ)
 	if not f:
-		return false
-	var data = JSON.parse_string(f.get_as_text())
-	if typeof(data) != TYPE_DICTIONARY:
+		return null
+	return JSON.parse_string(f.get_as_text())
+
+func load_game() -> bool:
+	var a = _read_save_file()
+	var t := ls_get(LS_SAVE)
+	var b = JSON.parse_string(t) if t != "" else null
+	var data = null
+	if typeof(a) == TYPE_DICTIONARY and typeof(b) == TYPE_DICTIONARY:
+		data = a if float(a.get("saved_at", 0)) >= float(b.get("saved_at", 0)) else b
+	elif typeof(a) == TYPE_DICTIONARY:
+		data = a
+	elif typeof(b) == TYPE_DICTIONARY:
+		data = b
+	if data == null:
 		return false
 	s = data
 	# JSON은 정수를 실수로 바꾸므로 되돌린다
@@ -90,8 +132,9 @@ func load_game() -> bool:
 	return true
 
 func delete_save() -> void:
-	if has_save():
+	if FileAccess.file_exists(SAVE_PATH):
 		DirAccess.remove_absolute(SAVE_PATH)
+	ls_remove(LS_SAVE)
 
 # ---------------------------------------------------------------- 조회
 
@@ -2106,18 +2149,31 @@ func ending_id() -> String:
 const ENDINGS_PATH := "user://endings.json"
 
 func found_endings() -> Array:
-	if not FileAccess.file_exists(ENDINGS_PATH):
-		return []
-	var f = FileAccess.open(ENDINGS_PATH, FileAccess.READ)
-	var data = JSON.parse_string(f.get_as_text())
-	return data if data is Array else []
+	var have := []
+	if FileAccess.file_exists(ENDINGS_PATH):
+		var f = FileAccess.open(ENDINGS_PATH, FileAccess.READ)
+		var data = JSON.parse_string(f.get_as_text())
+		if data is Array:
+			have = data
+	var t := ls_get(LS_ENDINGS)
+	if t != "":
+		var b = JSON.parse_string(t)
+		if b is Array:
+			for e in b:
+				if not have.has(e):
+					have.append(e)
+	return have
 
 func unlock_ending(id: String) -> void:
 	var have = found_endings()
 	if not have.has(id):
 		have.append(id)
+	var txt := JSON.stringify(have)
 	var f = FileAccess.open(ENDINGS_PATH, FileAccess.WRITE)
-	f.store_string(JSON.stringify(have))
+	if f:
+		f.store_string(txt)
+		f.close()
+	ls_set(LS_ENDINGS, txt)
 
 func _story_resolve2(ev: Dictionary, idx: int, out: Dictionary) -> void:
 	var ctx: Dictionary = ev.get("ctx", {})

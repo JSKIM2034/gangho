@@ -30,6 +30,7 @@ var queue: Array = []
 var scroll_mem = {}
 var on_title = true
 var cur = {}  # 지금 보이는 팝업 (자동 테스트용)
+var ck_popup = {}  # 저장할 때 "아직 끝나지 않은 팝업"으로 함께 넣을 것 (페이지가 다시 열리면 여기서부터)
 
 var f_body: FontFile
 var f_bold: FontFile
@@ -55,7 +56,37 @@ var recruit_msg = ""
 var recruit_release = {}
 var modal_face := ""
 
+func _pending_str() -> String:
+	if on_title:
+		return ""
+	var arr: Array = []
+	if not ck_popup.is_empty():
+		arr.append(ck_popup)
+	arr.append_array(queue)
+	return var_to_str(arr.duplicate(true)) if not arr.is_empty() else ""
+
+# 팝업을 보여 주기 직전: 이 팝업과 남은 팝업을 저장해 둔다
+func _checkpoint(p: Dictionary) -> void:
+	ck_popup = p
+	g.save()
+	ck_popup = {}
+
+# 저장 안의 남은 팝업을 다시 꺼낸다 (이어하기)
+func _restore_pending() -> bool:
+	var txt: String = String(g.s.get("pending", ""))
+	if txt == "":
+		return false
+	var arr = str_to_var(txt)
+	if not (arr is Array) or arr.is_empty():
+		return false
+	queue.clear()
+	for x in arr:
+		if x is Dictionary:
+			queue.append(x)
+	return not queue.is_empty()
+
 func _ready() -> void:
+	g.pending_fn = _pending_str
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	loc.set_lang(_saved_lang())
 	_load_fonts()
@@ -972,6 +1003,8 @@ func _end_month() -> void:
 func _next_popup() -> void:
 	if queue.is_empty():
 		cur = {}
+		if not on_title and String(g.s.get("pending", "")) != "":
+			g.save()
 		close_modal()
 		render()
 		return
@@ -980,6 +1013,7 @@ func _next_popup() -> void:
 		_next_popup()
 		return
 	cur = p
+	_checkpoint(p)
 	match p.kind:
 		"report":
 			_show_report(p)
@@ -1037,6 +1071,7 @@ func _choose(p: Dictionary, idx: int) -> void:
 	render()
 	for i in range(res.popups.size() - 1, -1, -1):
 		queue.push_front(res.popups[i])
+	g.save()  # 결과와 이어질 팝업을 바로 저장
 	if res.text != "":
 		modal_face = _popup_face(p)
 		modal(p.title, res.text, [["확인", _next_popup, "primary"]])
@@ -1274,6 +1309,7 @@ func _end_battle() -> void:
 	render()
 	for i in range(res.popups.size() - 1, -1, -1):
 		queue.push_front(res.popups[i])
+	g.save()  # 결과와 이어질 팝업을 바로 저장
 	modal("비무 결과", res.text, [["확인", _next_popup, "primary"]])
 
 # ---------------------------------------------------------------- 모달
@@ -1463,6 +1499,9 @@ func _continue() -> void:
 		return
 	on_title = false
 	render()
+	if _restore_pending():
+		_next_popup()
+		return
 	if g.s.over:
 		queue.append({"kind": "ending", "title": "화산, 문을 닫다", "text": "지난 이야기는 끝났다. 다시 시작하겠는가?"})
 		_next_popup()
@@ -2023,6 +2062,7 @@ func _end_duel() -> void:
 	render()
 	for i in range(res.popups.size() - 1, -1, -1):
 		queue.push_front(res.popups[i])
+	g.save()  # 결과와 이어질 팝업을 바로 저장
 	modal("비무 결과", res.text, [["확인", _next_popup, "primary"]])
 
 # ---------------------------------------------------------------- 언어
