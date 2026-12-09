@@ -41,15 +41,16 @@ const PITY_MAX := 10  # 인연이 가득 차면 기재 이상 확정
 const RECRUIT_COST := 20
 
 # 화산파 무공 (구파일방 무공표 기준)
+# fx/fxcol: 전투 무대에서 이 무공만의 연출 모양과 색 (duel_stage.gd 의 _fx_art_<fx>)
 const ARTS := {
-	"자운심법": {"type": "내공", "grade": "기초", "req": 0, "pow": 4, "desc": "공격력이 조금 오른다."},
-	"화산검법": {"type": "검법", "grade": "기초", "req": 0, "pow": 6, "desc": "빠른 2연격."},
-	"매영신법": {"type": "경공", "grade": "상승", "req": 1, "pow": 5, "desc": "잔상을 남기며 피한다."},
-	"낙매검": {"type": "검법", "grade": "상승", "req": 2, "pow": 14, "desc": "연속 공격. 몰아칠수록 강해진다."},
-	"검심결": {"type": "보조", "grade": "상승", "req": 2, "pow": 6, "desc": "검기 발현이 쉬워진다."},
-	"홍매신공": {"type": "내공", "grade": "상승", "req": 3, "pow": 12, "desc": "검기의 위력이 오른다."},
-	"매화만개검": {"type": "검법", "grade": "비전", "req": 4, "pow": 30, "desc": "꽃잎 같은 검기로 사방을 벤다."},
-	"화산낙일검": {"type": "절기", "grade": "절기", "req": 6, "pow": 60, "desc": "해가 지듯 내리긋는 단 한 번의 검."},
+	"자운심법": {"type": "내공", "grade": "기초", "req": 0, "pow": 4, "fx": "cloud", "fxcol": "#a88be0", "desc": "공격력이 조금 오른다."},
+	"화산검법": {"type": "검법", "grade": "기초", "req": 0, "pow": 6, "fx": "twin", "fxcol": "#f2e6d0", "desc": "빠른 2연격."},
+	"매영신법": {"type": "경공", "grade": "상승", "req": 1, "pow": 5, "fx": "shadow", "fxcol": "#f0a0b8", "desc": "잔상을 남기며 피한다."},
+	"낙매검": {"type": "검법", "grade": "상승", "req": 2, "pow": 14, "fx": "petal_rain", "fxcol": "#ff8fb0", "desc": "연속 공격. 몰아칠수록 강해진다."},
+	"검심결": {"type": "보조", "grade": "상승", "req": 2, "pow": 6, "fx": "sword_ring", "fxcol": "#ffd76a", "desc": "검기 발현이 쉬워진다."},
+	"홍매신공": {"type": "내공", "grade": "상승", "req": 3, "pow": 12, "fx": "crimson", "fxcol": "#ff5a4a", "desc": "검기의 위력이 오른다."},
+	"매화만개검": {"type": "검법", "grade": "비전", "req": 4, "pow": 30, "fx": "bloom", "fxcol": "#ff6f9a", "desc": "꽃잎 같은 검기로 사방을 벤다."},
+	"화산낙일검": {"type": "절기", "grade": "절기", "req": 6, "pow": 60, "fx": "sunset", "fxcol": "#ff9a3a", "desc": "해가 지듯 내리긋는 단 한 번의 검."},
 }
 const ART_ORDER := ["자운심법", "화산검법", "매영신법", "낙매검", "검심결", "홍매신공", "매화만개검", "화산낙일검"]
 const GRADE_COLOR := {"기초": "#8b8f94", "상승": "#3f7fc4", "비전": "#9a4fd6", "절기": "#d9922b"}

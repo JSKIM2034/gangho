@@ -2020,7 +2020,10 @@ func _duel_go() -> void:
 				var fresh = not duel_st.get("combos", []).has(cn)
 				cn = tr_ui(cn) + (" · " + tr_ui("간파당함") if read else ("! " + tr_ui("첫 연계") if fresh else "!"))
 		var tp = "검법" if g._is_attack(cd) else String(cd.type)
-		steps.append({"type": tp, "col": Color(D.GRADE_COLOR[cd.grade]).lightened(0.25), "combo": cn, "read": read})
+		var ainfo: Dictionary = D.ARTS.get(String(cd.id), {})
+		steps.append({"type": tp, "col": Color(D.GRADE_COLOR[cd.grade]).lightened(0.25), "combo": cn, "read": read,
+			"name": tr_ui(String(cd.name)), "grade": tr_ui(String(cd.grade)), "gcol": Color(D.GRADE_COLOR[cd.grade]),
+			"fx": String(ainfo.get("fx", "")), "fxcol": Color(String(ainfo.get("fxcol", "#f2e6d0")))})
 	var lines: Array = g.duel_play(duel_st, duel_seq)
 	duel_lines.append("— %d합 —" % int(duel_st.round))
 	duel_lines.append_array(lines)
