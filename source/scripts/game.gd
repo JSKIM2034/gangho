@@ -27,6 +27,7 @@ func new_game() -> Array:
 	m["arts"] = {"자운심법": 60.0, "화산검법": 80.0, "매영신법": 40.0}
 	m["action"] = "quest"
 	m["rarity"] = 3
+	m["cap"] = D.MASTER_CAP
 	s.disciples.append(m)
 	var a = _blank("윤청", 16)
 	a["face"] = "d_yunqing"
@@ -36,6 +37,7 @@ func new_game() -> Array:
 	a["prog"] = 35.0
 	a["arts"] = {"자운심법": 20.0, "화산검법": 30.0}
 	a["rarity"] = 0
+	a["cap"] = cap_of(a)
 	s.disciples.append(a)
 	var b = _blank("백무진", 15)
 	b["face"] = "d_baek"
@@ -46,6 +48,7 @@ func new_game() -> Array:
 	b["arts"] = {"화산검법": 15.0}
 	b["rarity"] = 1
 	b["secret"] = "혈통"
+	b["cap"] = cap_of(b)
 	s.disciples.append(b)
 	return _month_start_popups()
 
@@ -127,6 +130,14 @@ func load_game() -> bool:
 	for d in s.disciples:
 		for k in ["id", "age", "realm", "bone", "wit", "injury", "seclude", "rarity"]:
 			d[k] = int(d[k])
+		# 2026-12-10 그릇 도입 전 저장: 등급으로 그릇을 정하되, 이미 그보다 높이 오른 제자는 지금 경지를 그릇으로
+		if not d.has("cap"):
+			d["cap"] = maxi(cap_of(d), int(d.realm))
+		d["cap"] = int(d.cap)
+	for w in s.get("waiting", []):
+		if not w.has("cap"):
+			w["cap"] = cap_of(w)
+		w["cap"] = int(w.cap)
 	_fix_tour_schedule()
 	_ensure_faces()
 	return true
@@ -195,7 +206,19 @@ func allowed_actions(d: Dictionary) -> Array:
 	return acts
 
 func can_break(d: Dictionary) -> bool:
-	return float(d.prog) >= 100.0 and int(d.realm) < D.REALMS.size() - 1 and int(d.seclude) == 0
+	return float(d.prog) >= 100.0 and int(d.realm) < D.REALMS.size() - 1 and int(d.seclude) == 0 and not at_cap(d)
+
+# 그릇: 이 제자가 오를 수 있는 마지막 경지 번호
+func cap_of(d: Dictionary) -> int:
+	if d.has("cap"):
+		return int(d.cap)
+	if d.get("master", false):
+		return D.MASTER_CAP
+	return int(D.RARITY[clampi(int(d.get("rarity", 0)), 0, D.RARITY.size() - 1)].cap)
+
+# 그릇의 끝에 닿았는가 (자연경은 원래 끝이라 따로 셈하지 않는다)
+func at_cap(d: Dictionary) -> bool:
+	return int(d.realm) >= cap_of(d) and int(d.realm) < D.REALMS.size() - 1
 
 func break_block_reason(d: Dictionary) -> String:
 	if int(d.injury) > 0:
@@ -355,6 +378,12 @@ func _act(d: Dictionary, teaching: bool, lines: Array) -> void:
 		lines.append({"who": who, "text": "무리하다 쓰러졌다. 한 달 쉬어야 한다.", "kind": "bad"})
 	if int(d.realm) >= D.REALMS.size() - 1:
 		d.prog = minf(float(d.prog), 100.0)
+	elif at_cap(d):
+		d.prog = minf(float(d.prog), 100.0)
+		if float(d.prog) >= 100.0 and not d.ready_told:
+			d.ready_told = true
+			lines.append({"who": who, "text": "그릇의 끝에 닿았다. %s의 그릇은 %s까지다. 수련을 더 해도 경지는 오르지 않는다." % [d.name, D.REALMS[cap_of(d)]], "kind": "bad"})
+			s.log.append("%d년 %d월 · %s: 그릇의 끝(%s)에 닿았다" % [s.year, s.month, d.name, D.REALMS[cap_of(d)]])
 	elif float(d.prog) >= 100.0:
 		d.prog = 100.0
 		if not d.ready_told:
@@ -567,6 +596,8 @@ func _recruit_popup(title: String, text: String, n: int, guarantee: int) -> Dict
 		var r = _roll_rarity()
 		if i == 0 and forced >= 0:
 			r = maxi(r, forced)
+			if s.pity >= D.PITY_MAX and r == 2 and randf() < D.PITY_HEAVEN:
+				r = 3
 		cands.append(_make_candidate(r))
 	for c in cands:
 		if int(c.rarity) >= 2:
@@ -610,6 +641,7 @@ func _make_candidate(r: int) -> Dictionary:
 	var d = _blank(nm, randi_range(10, 17))
 	var info: Dictionary = D.RARITY[r]
 	d["rarity"] = r
+	d["cap"] = int(info.cap)
 	d["bone"] = randi_range(info.lo, info.hi)
 	d["wit"] = randi_range(info.lo, info.hi)
 	d["trait"] = D.TRAITS.keys().pick_random()
@@ -2060,7 +2092,8 @@ func _main4_beat() -> Dictionary:
 func _finale_beat() -> Dictionary:
 	if _step("finale") > 0:
 		return {}
-	if _step("main4") >= 6 and _step("main5") < 6:
+	# 결말은 5부가 끝난 뒤 (그릇이 생겨 천골지체 제자가 일찍 자연경에 오르면 4부 도중에 끝나 버리던 것 막음)
+	if _step("main5") < 6:
 		return {}
 	var who = {}
 	for d in s.disciples:

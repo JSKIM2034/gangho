@@ -524,6 +524,7 @@ func _disciple_card(d: Dictionary) -> Control:
 	var flow = HFlowContainer.new()
 	if not d.master:
 		flow.add_child(chip(D.RARITY[int(d.rarity)].name, rcol))
+		flow.add_child(chip("그릇 · %s" % D.REALMS[g.cap_of(d)], rcol, g.at_cap(d)))
 	elif loc.lang != "ko":
 		flow.add_child(chip("문주", C_RED, true))
 	if d.trait != "":
@@ -548,8 +549,12 @@ func _disciple_card(d: Dictionary) -> Control:
 	var ph = hbox(10)
 	ph.add_child(L("수련도", 17, C_SUB, null, false))
 	var full = float(d.prog) >= 100.0
-	ph.add_child(bar(float(d.prog), C_GOLD if full else C_RED, 12))
-	ph.add_child(L("%d%%" % int(d.prog), 17, C_GOLD if full else C_SUB, f_bold, false))
+	var capped: bool = g.at_cap(d) and full
+	ph.add_child(bar(float(d.prog), C_SUB if capped else (C_GOLD if full else C_RED), 12))
+	if capped:
+		ph.add_child(L("그릇의 끝", 17, rcol.darkened(0.15), f_bold, false))
+	else:
+		ph.add_child(L("%d%%" % int(d.prog), 17, C_GOLD if full else C_SUB, f_bold, false))
 	info.add_child(ph)
 	# 돌파
 	if g.can_break(d):
@@ -574,6 +579,13 @@ func _disciple_card(d: Dictionary) -> Control:
 		v.add_child(L(D.ACTIONS[d.action].desc if g.allowed_actions(d).has(d.action) else "", 16, C_SUB))
 	return p
 
+# 등급별 그릇 한 줄: "그릇 · 평범 일류 · 무가 절정 · 기재 화경 · 천골 자연경"
+func cap_line() -> String:
+	var parts = []
+	for r in D.RARITY:
+		parts.append("%s %s" % [r.id, D.REALMS[int(r.cap)]])
+	return "그릇 · " + " · ".join(parts)
+
 func _set_action(d: Dictionary, a: String) -> void:
 	if a == "seclude":
 		modal("폐관 수련", "%s이(가) 3개월 동안 폐관에 들어간다.\n\n그동안 의뢰나 지도를 할 수 없다. 폐관을 마치면 깨달음을 얻어, 다음 경지의 벽을 넘을 수 있다." % d.name,
@@ -591,6 +603,7 @@ func _show_detail(d: Dictionary) -> void:
 	info.add_child(seal(int(d.realm), 17))
 	if not d.master:
 		info.add_child(chip(D.RARITY[int(d.rarity)].name, Color(D.RARITY[int(d.rarity)].color)))
+		info.add_child(chip("그릇 · %s" % D.REALMS[g.cap_of(d)], Color(D.RARITY[int(d.rarity)].color), g.at_cap(d)))
 	info.add_child(chip("%d세" % int(d.age), C_SUB))
 	info.add_child(chip("무력 %d" % g.power(d), C_INK))
 	info.add_child(chip(Game.WEAPONS[int(d.get("weapon", 0))].name, C_GOLD))
@@ -612,6 +625,11 @@ func _show_detail(d: Dictionary) -> void:
 		c.add_child(L("사연 · %s" % Game.SECRETS[d.secret], 18, C_PLUM, f_bold))
 	elif d.get("secret", "") != "":
 		c.add_child(L("사연 · 어딘가 숨기는 것이 있는 듯하다…", 17, C_SUB))
+	if not d.master:
+		if g.at_cap(d):
+			c.add_child(L("그릇의 끝에 닿았다. 타고난 그릇은 %s까지라, 수련을 해도 경지가 더 오르지 않는다. 무공 숙련은 계속 오른다." % D.REALMS[g.cap_of(d)], 17, C_BAD))
+		else:
+			c.add_child(L("타고난 그릇 · %s까지 오를 수 있다." % D.REALMS[g.cap_of(d)], 17, C_SUB))
 	c.add_child(L("피로 %d · 심마 %d · 수련도 %d%%" % [int(d.fatigue), int(d.mind), int(d.prog)], 18, C_SUB))
 	c.add_child(L("익힌 무공", 21, C_INK, f_bold))
 	if d.arts.is_empty():
@@ -861,6 +879,7 @@ func _sect_view() -> Control:
 		rt += "%s %d%%   " % [D.RARITY[i].id, int(round(rates[i] * 100))]
 	gv.add_child(L("은자 %d냥 · 한 달에 한 번 · 후보 셋 중 한 명을 받는다.\n명성이 높을수록 좋은 아이가 찾아온다." % D.RECRUIT_COST, 17, C_SUB))
 	gv.add_child(L(rt, 17, C_INK, f_bold))
+	gv.add_child(L(cap_line(), 15, C_SUB))
 	var ih = hbox(8)
 	ih.add_child(L("인연", 17, C_SUB, null, false))
 	ih.add_child(bar(float(g.s.pity) / D.PITY_MAX * 100.0, C_PLUM, 10))
@@ -1109,7 +1128,10 @@ func _build_recruit() -> void:
 			if d.master or d.get("heir", false):
 				continue
 			var dd: Dictionary = d
-			c.add_child(B("%s (%s, 무력 %d) 하산시키기" % [dd.name, D.REALMS[int(dd.realm)], g.power(dd)], func(): _release(dd), "normal", 17))
+			var rl = tr_ui("%s (%s, 무력 %d) 하산시키기" % [dd.name, D.REALMS[int(dd.realm)], g.power(dd)])
+			if g.at_cap(dd):
+				rl += " · " + tr_ui("그릇의 끝")
+			c.add_child(B(rl, func(): _release(dd), "normal", 17))
 		btns.append(["취소", func(): recruit_release = {}; _build_recruit(), "normal"])
 		modal(recruit.title, "", btns, c, true)
 		return
@@ -1167,6 +1189,7 @@ func _recruit_card(cd: Dictionary, idx: int, room: bool) -> Control:
 	var sm = 1.0 if wide else 0.72
 	top.add_child(chip(info.name, rcol, int(cd.rarity) >= 2, 17 * sm))
 	v.add_child(top)
+	v.add_child(chip("그릇 · %s" % D.REALMS[g.cap_of(cd)], rcol, false, 15 * sm))
 	if cd.get("face", "") != "":
 		var fr = _face_rect(cd.face, 120 if wide else 92, rcol)
 		fr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

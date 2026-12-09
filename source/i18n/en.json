@@ -1107,5 +1107,13 @@
 "늙은 몸에 봄이 돌아온다.": "Spring returns to an aging body.",
 "검이 손이 아니라 마음에서 나간다.": "The sword leaves not from the hand, but from the heart.",
 "쥐지 않으니, 모든 것이 손안에 있다.": "Holding nothing, everything is in hand.",
-"뒷산에서 낮잠": "Napping on the back hill"
+"뒷산에서 낮잠": "Napping on the back hill",
+"그릇 · %s": "Potential · %s",
+"그릇 ·": "Potential ·",
+"그릇의 끝": "At potential's limit",
+"그릇의 끝에 닿았다. %s의 그릇은 %s까지다. 수련을 더 해도 경지는 오르지 않는다.": "Reached the limit of their potential. %s can rise no higher than %s. More training will not raise their realm.",
+"%d년 %d월 · %s: 그릇의 끝(%s)에 닿았다": "Year %d, Month %d · %s: reached the limit of their potential (%s)",
+"그릇의 끝에 닿았다. 타고난 그릇은 %s까지라, 수련을 해도 경지가 더 오르지 않는다. 무공 숙련은 계속 오른다.": "At the limit of their potential. Their innate potential stops at %s, so training will not raise their realm further. Martial art mastery still grows.",
+"타고난 그릇 · %s까지 오를 수 있다.": "Innate potential · can rise as far as %s.",
+"그릇 · 평범 일류 · 무가 절정 · 기재 화경 · 천골 자연경": "Potential · Common: First-Rate · Martial Family: Peak · Prodigy: Harmony · Heavenly: Nature"
 }
