@@ -1741,7 +1741,7 @@ func _play_month(title: String, plan: Array) -> void:
 		var stage = Control.new()
 		stage.custom_minimum_size = Vector2(tile_w - fs(20), tile_w - fs(20))
 		var pt = _portrait(d, (tile_w - fs(20)) / k * 0.62)
-		pt.modulate.a = 0.35
+		pt.modulate.a = 0.6
 		pt.position = Vector2((tile_w - fs(20)) * 0.19, (tile_w - fs(20)) * 0.19)
 		stage.add_child(pt)
 		var fx = FX.new()
@@ -1753,7 +1753,7 @@ func _play_month(title: String, plan: Array) -> void:
 		var nm = L(d.name, 18, C_INK, f_bold, false)
 		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tv.add_child(nm)
-		var act_name = {"injured": "부상 치료", "seclude": "폐관 수련"}.get(kind, D.ACTIONS[kind].long if D.ACTIONS.has(kind) else kind)
+		var act_name = {"injured": "부상 치료", "seclude": "폐관 수련", "skip": "뒷산에서 낮잠"}.get(kind, D.ACTIONS[kind].long if D.ACTIONS.has(kind) else kind)
 		var al = L(act_name, 16, C_SUB, null, false)
 		al.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tv.add_child(al)
