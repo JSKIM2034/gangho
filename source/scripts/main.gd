@@ -530,8 +530,7 @@ func _disciple_card(d: Dictionary) -> Control:
 	if d.trait != "":
 		flow.add_child(chip(d.trait, C_SUB))
 	flow.add_child(chip("무력 %d" % g.power(d), C_INK))
-	if int(d.get("weapon", 0)) > 0:
-		flow.add_child(chip(Game.WEAPONS[int(d.weapon)].name, C_GOLD))
+	flow.add_child(_sword_button(d))  # 검 그림이 단계마다 달라서 이름 칩은 상세 화면에만
 	if float(d.fatigue) >= 30:
 		flow.add_child(chip("피로 %d" % int(d.fatigue), C_BAD if float(d.fatigue) >= 70 else C_GOLD))
 	if float(d.mind) >= 30:
@@ -606,17 +605,8 @@ func _show_detail(d: Dictionary) -> void:
 		info.add_child(chip("그릇 · %s" % D.REALMS[g.cap_of(d)], Color(D.RARITY[int(d.rarity)].color), g.at_cap(d)))
 	info.add_child(chip("%d세" % int(d.age), C_SUB))
 	info.add_child(chip("무력 %d" % g.power(d), C_INK))
-	info.add_child(chip(Game.WEAPONS[int(d.get("weapon", 0))].name, C_GOLD))
 	c.add_child(info)
-	var nx: Dictionary = g.forge_info(d)
-	if not nx.is_empty():
-		var lbl = "검을 벼린다 → %s (무력 +%d%%) · %d냥" % [nx.name, int(round((float(nx.mult) - 1.0) * 100)), int(nx.cost)]
-		if int(nx.ore) > 0:
-			lbl += " · 현철 %d" % int(nx.ore)
-		var fb = B(lbl, func(): _forge(d), "small", 16)
-		fb.disabled = g.s.money < int(nx.cost) or int(g.s.get("ore", 0)) < int(nx.ore)
-		c.add_child(fb)
-		c.add_child(L("가진 현철 %d개 · 일류 이상 제자가 의뢰를 하면 가끔 얻는다." % int(g.s.get("ore", 0)), 15, C_SUB))
+	c.add_child(_weapon_box(d))
 	c.add_child(_stat_row("근골", int(d.bone), "검법 수련 속도"))
 	c.add_child(_stat_row("오성", int(d.wit), "운기 속도, 깨달음, 돌파 확률"))
 	if d.trait != "":
@@ -652,8 +642,86 @@ func _forge(d: Dictionary) -> void:
 		toast(err)
 		return
 	render()
-	_show_detail(d)
-	toast("%s의 검이 「%s」으로 다시 태어났다." % [d.name, Game.WEAPONS[int(d.weapon)].name])
+	var w := int(d.weapon)
+	var c = vbox(8)
+	var holder = Control.new()
+	holder.custom_minimum_size = Vector2(0, fs(150))
+	var sr = _sword_rect(w, 150)
+	sr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	holder.add_child(sr)
+	c.add_child(holder)
+	c.add_child(L("%s · 무력 +%d%%" % [Game.WEAPONS[w].name, int(round((float(Game.WEAPONS[w].mult) - 1.0) * 100))], 21, C_GOLD, f_bold))
+	modal("검을 벼렸다", "%s의 검이 「%s」으로 다시 태어났다." % [d.name, Game.WEAPONS[w].name], [["확인", func(): _show_detail(d), "primary"]], c)
+	_flash(Color(1.0, 0.85, 0.5, 0.35))
+	# 새 검이 빛나며 들어온다
+	sr.pivot_offset = Vector2(fs(360), fs(75))
+	sr.modulate = Color(2.2, 2.0, 1.6, 0.0)
+	sr.scale = Vector2(0.85, 0.85)
+	var tw = create_tween().set_parallel(true)
+	tw.tween_property(sr, "modulate", Color.WHITE, 0.9).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(sr, "scale", Vector2.ONE, 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+# 병기 그림 (art/weapons/w0~5.webp, 2026-12-10 사용자가 뽑아 준 그림)
+func _sword_rect(i: int, h: float, dim := false) -> TextureRect:
+	var tr = TextureRect.new()
+	tr.texture = load("res://art/weapons/w%d.webp" % clampi(i, 0, Game.WEAPONS.size() - 1))
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.custom_minimum_size = Vector2(0, fs(h))
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	if dim:
+		tr.modulate = Color(1, 1, 1, 0.45)
+	return tr
+
+# 제자 카드의 작은 검: 누르면 상세(병기)로
+func _sword_button(d: Dictionary) -> Control:
+	var b = Button.new()
+	b.flat = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_filter = Control.MOUSE_FILTER_PASS
+	b.custom_minimum_size = Vector2(fs(92), fs(26))
+	for st in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	b.tooltip_text = tr_ui(Game.WEAPONS[int(d.get("weapon", 0))].name)
+	var tr = _sword_rect(int(d.get("weapon", 0)), 26)
+	tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	b.add_child(tr)
+	b.pressed.connect(func(): _show_detail(d))
+	return b
+
+# 상세 화면의 병기 칸: 지금 검 그림, 다음 검(흐리게)과 벼리기 버튼
+func _weapon_box(d: Dictionary) -> Control:
+	var w := int(d.get("weapon", 0))
+	var p = panel(12, C_PANEL2, Color(C_GOLD, 0.6))
+	var v = vbox(6)
+	p.add_child(v)
+	var top = hbox(8)
+	top.add_child(L("병기", 20, C_INK, f_bold, false))
+	top.add_child(chip(Game.WEAPONS[w].name, C_GOLD))
+	top.add_child(spacer())
+	if w > 0:
+		top.add_child(L("무력 +%d%%" % int(round((float(Game.WEAPONS[w].mult) - 1.0) * 100)), 17, C_GOLD, f_bold, false))
+	v.add_child(top)
+	v.add_child(_sword_rect(w, 64))
+	var nx: Dictionary = g.forge_info(d)
+	if nx.is_empty():
+		v.add_child(L("더 벼릴 수 없다.", 15, C_SUB))
+		return p
+	var nh = hbox(8)
+	nh.add_child(L("다음 검", 15, C_SUB, null, false))
+	var nr = _sword_rect(w + 1, 40, true)
+	nr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nh.add_child(nr)
+	v.add_child(nh)
+	var lbl = "검을 벼린다 → %s (무력 +%d%%) · %d냥" % [nx.name, int(round((float(nx.mult) - 1.0) * 100)), int(nx.cost)]
+	if int(nx.ore) > 0:
+		lbl = tr_ui(lbl) + " " + tr_ui("· 현철 %d" % int(nx.ore))
+	var fb = B(lbl, func(): _forge(d), "small", 16)
+	fb.disabled = g.s.money < int(nx.cost) or int(g.s.get("ore", 0)) < int(nx.ore)
+	v.add_child(fb)
+	v.add_child(L("가진 현철 %d개 · 일류 이상 제자가 의뢰를 하면 가끔 얻는다." % int(g.s.get("ore", 0)), 15, C_SUB))
+	return p
 
 func _brew() -> void:
 	var err: String = g.brew()

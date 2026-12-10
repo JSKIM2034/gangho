@@ -1115,5 +1115,10 @@
 "%d년 %d월 · %s: 그릇의 끝(%s)에 닿았다": "Year %d, Month %d · %s: reached the limit of their potential (%s)",
 "그릇의 끝에 닿았다. 타고난 그릇은 %s까지라, 수련을 해도 경지가 더 오르지 않는다. 무공 숙련은 계속 오른다.": "At the limit of their potential. Their innate potential stops at %s, so training will not raise their realm further. Martial art mastery still grows.",
 "타고난 그릇 · %s까지 오를 수 있다.": "Innate potential · can rise as far as %s.",
-"그릇 · 평범 일류 · 무가 절정 · 기재 화경 · 천골 자연경": "Potential · Common: First-Rate · Martial Family: Peak · Prodigy: Harmony · Heavenly: Nature"
+"그릇 · 평범 일류 · 무가 절정 · 기재 화경 · 천골 자연경": "Potential · Common: First-Rate · Martial Family: Peak · Prodigy: Harmony · Heavenly: Nature",
+"병기": "Weapon",
+"다음 검": "Next sword",
+"검을 벼렸다": "The Sword Is Forged",
+"무력 +%d%%": "Power +%d%%",
+"%s · 무력 +%d%%": "%s · Power +%d%%"
 }
