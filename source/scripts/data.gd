@@ -76,3 +76,14 @@ const DEBT := 300
 const DEBT_DUE_MONTH := 12
 const START_MONEY := 30
 const UPKEEP_PER_DISCIPLE := 2
+
+# 내보내기 두 갈래 (2026-12-09 사용자 결정)
+# 하산: 외문 제자가 되어 매달 은자(경지별)와 가끔 명성을 보내온다. OUTER_JOBS 는 [이 경지부터, 일, 명성 확률, 명성]
+const OUTER_MONEY := [2, 3, 5, 7, 10, 13, 16, 20]
+const OUTER_JOBS := [[0, "마을 무관 사범", 0.3, 1], [2, "표국 호위", 0.1, 1], [4, "무관 관주", 0.25, 2]]
+const OUTER_MAX := 6  # 소식을 보내오는 외문 제자 수. 넘치면 가장 오래된 제자부터 소식이 끊긴다
+# 파문: 명성이 깎이고 남은 제자들의 마음이 흔들린다(심마). 파문한 제자는 가끔 사파·다른 문파 사람이 되어 다시 나타난다
+const EXPEL_REP := 3
+const EXPEL_MIND := 6.0
+const EXILE_EVENT_W := 1.2  # 파문 제자가 산문에 찾아오는 사건 무게 (다른 사건은 1.5~2)
+const EXILE_TOUR_CHANCE := 0.5  # 비무대회 상대로 파문 제자가 나올 확률

@@ -3,7 +3,7 @@ import json, os, re, sys, importlib.util
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 units = json.load(open(os.path.join(ROOT, "i18n/units_ko.json"), encoding="utf-8"))
 T = {}; EXTRA = {}; NAMES = {}
-for n in ["t1", "t2", "t3", "t4", "t5", "t6", "t7"]:
+for n in ["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8"]:
     spec = importlib.util.spec_from_file_location(n, os.path.join(ROOT, f"tools/i18n_src/{n}.py"))
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
     T.update(m.T)

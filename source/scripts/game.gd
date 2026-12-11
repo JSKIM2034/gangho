@@ -263,6 +263,7 @@ func end_month() -> Array:
 	for d in s.disciples:
 		_act(d, teaching, lines)
 	_process_waiting(lines)
+	_outer_month(lines)
 	# 녹봉과 유지비
 	var cost = upkeep()
 	s.money -= cost
@@ -705,13 +706,178 @@ func wait_recruit(c: Dictionary) -> String:
 	save()
 	return ""
 
+# 자리가 없을 때 누군가 하산시키고 새 아이를 받는다 (하산한 제자는 외문 제자가 된다)
 func release_and_accept(rid: int, c: Dictionary) -> String:
-	var d = find(rid)
-	if d.is_empty() or d.master:
-		return "그 제자는 내보낼 수 없다."
-	s.disciples.erase(d)
-	s.log.append("%d년 %d월 · %s이(가) 산을 내려갔다." % [s.year, s.month, d.name])
+	var err := send_down(rid)
+	if err != "":
+		return err
 	return accept_recruit(c)
+
+# ---------------------------------------------------------------- 내보내기: 하산(외문 제자) / 파문
+# 2026-12-09 사용자 결정. 하산한 제자는 외문 제자가 되어 매달 은자와 가끔 명성을 보내오고,
+# 파문한 제자는 가끔 사파나 다른 문파 사람이 되어 산문 앞이나 비무대회에서 다시 마주친다.
+func outer() -> Array:
+	if not s.has("outer"):
+		s["outer"] = []
+	return s.outer
+
+func expelled() -> Array:
+	if not s.has("expelled"):
+		s["expelled"] = []
+	return s.expelled
+
+func release_block(d: Dictionary) -> String:
+	if d.is_empty():
+		return "그 제자는 내보낼 수 없다."
+	if d.master:
+		return "문주는 산을 떠날 수 없다."
+	if d.get("heir", false) or int(d.id) == int(_mem().get("heir", -1)):
+		return "소문주는 내보낼 수 없다."
+	if int(d.id) == int(_mem().get("avenger", -1)):
+		return "이 제자에게는 아직 풀지 못한 원한이 있다. 지금은 내보낼 수 없다."
+	if int(d.seclude) > 0:
+		return "폐관 중인 제자는 내보낼 수 없다."
+	return ""
+
+func outer_job(realm: int) -> Array:
+	var job: Array = D.OUTER_JOBS[0]
+	for j in D.OUTER_JOBS:
+		if realm >= int(j[0]):
+			job = j
+	return job
+
+func outer_money(o: Dictionary) -> int:
+	return int(D.OUTER_MONEY[clampi(int(o.realm), 0, D.OUTER_MONEY.size() - 1)])
+
+# 매달 외문 제자가 보내오는 은자 합계 (화면 표시용)
+func outer_income() -> int:
+	var n := 0
+	for o in outer():
+		n += outer_money(o)
+	return n
+
+func send_down(id: int) -> String:
+	var d = find(id)
+	var why := release_block(d)
+	if why != "":
+		return why
+	s.disciples.erase(d)
+	var job: Array = outer_job(int(d.realm))
+	outer().append({"name": d.name, "realm": int(d.realm), "rarity": int(d.rarity), "face": d.get("face", ""), "job": job[1], "since": t(), "sent": 0})
+	s.log.append("%d년 %d월 · %s이(가) 하산해 외문 제자가 되었다. (%s)" % [s.year, s.month, d.name, job[1]])
+	while outer().size() > D.OUTER_MAX:
+		var old: Dictionary = outer().pop_front()
+		s.log.append("%d년 %d월 · 외문 제자 %s의 소식이 끊겼다. 멀리 떠났다고 한다." % [s.year, s.month, old.name])
+	save()
+	return ""
+
+func expel(id: int) -> String:
+	var d = find(id)
+	var why := release_block(d)
+	if why != "":
+		return why
+	s.disciples.erase(d)
+	expelled().append({"name": d.name, "realm": int(d.realm), "rarity": int(d.rarity), "face": d.get("face", ""), "t": t(), "seen": 0, "last": t()})
+	s.rep = maxi(0, int(s.rep) - D.EXPEL_REP)
+	for o in s.disciples:
+		if not o.master:
+			o.mind = minf(100.0, float(o.mind) + D.EXPEL_MIND)
+	s.log.append("%d년 %d월 · %s을(를) 파문했다. (명성 -%d)" % [s.year, s.month, d.name, D.EXPEL_REP])
+	save()
+	return ""
+
+func _outer_month(lines: Array) -> void:
+	if outer().is_empty():
+		return
+	var money := 0
+	var rep := 0
+	for o in outer():
+		var m := outer_money(o)
+		money += m
+		o["sent"] = int(o.get("sent", 0)) + m
+		var job: Array = outer_job(int(o.realm))
+		if randf() < float(job[2]):
+			rep += int(job[3])
+	s.money += money
+	s.rep += rep
+	var txt: String
+	if outer().size() == 1:
+		txt = "%s(%s)이(가) 은자 %d냥을 보내왔다." % [outer()[0].name, outer()[0].job, money]
+	else:
+		txt = "외문 제자 %d명이 은자 %d냥을 보내왔다." % [outer().size(), money]
+	if rep > 0:
+		txt += " (명성 +%d)" % rep
+	lines.append({"who": "외문", "text": txt, "kind": "good"})
+
+# 파문한 제자가 사파 사람이 되어 돌아온다. 떠난 지 1년이 지났고, 2년에 한 번까지, 한 사람당 두 번까지
+func _exile_candidate() -> Dictionary:
+	var best = {}
+	for e in expelled():
+		if int(e.seen) < 2 and t() - int(e.last) >= 12 and (int(e.seen) == 0 or t() - int(e.last) >= 24):
+			best = e
+	return best
+
+func exile_pow(e: Dictionary) -> int:
+	# 떠난 뒤로도 사파에서 실력을 키웠다 (한 경지 위 + 세월)
+	var r := mini(int(e.realm) + 1, D.REALMS.size() - 1)
+	return int(D.REALM_POWER[r] * 1.25 + (t() - int(e.t)) * 0.4)
+
+func _ev_exile(e: Dictionary) -> Dictionary:
+	var pay := 20 + int(e.realm) * 10
+	var txt: String
+	if int(e.seen) == 0:
+		txt = "산문 앞에 낯익은 얼굴이 나타났다. %d년 전 파문한 %s이다. 사파의 검은 옷을 입고, 낯선 무리를 거느렸다.\n\n「화산이 나를 버렸으니, 나도 화산을 버렸소. 오늘은 그동안의 빚을 받으러 왔지.」" % [maxi(1, int((t() - int(e.t)) / 12)), e.name]
+	else:
+		txt = "%s이(가) 또 나타났다. 이번에는 혼자다. 지난번보다 눈빛이 더 어둡다.\n\n「아직 끝나지 않았소.」" % e.name
+	var ev = _ev("exile", "파문 제자", txt, _fighter_choices() + ["은자 %d냥을 쥐여 돌려보낸다" % pay], {"name": e.name, "epow": exile_pow(e), "pay": pay})
+	if String(e.get("face", "")) != "":
+		ev["face"] = e.face
+	return ev
+
+func _resolve_exile(ctx: Dictionary, idx: int, out: Dictionary) -> void:
+	var e = {}
+	for x in expelled():
+		if x.name == ctx.name:
+			e = x
+	if not e.is_empty():
+		e["seen"] = int(e.seen) + 1
+		e["last"] = t()
+	var fs = _fighters()
+	if idx < fs.size():
+		var b = _duel(fs[idx], "혈사련", int(ctx.epow), "exile", "파문 제자 %s" % ctx.name, "파문 제자")
+		b["foe_face"] = e.get("face", "")
+		b["exile"] = ctx.name
+		b.intro = "%s과(와) %s이(가) 산문 앞에서 마주 섰다. 같은 연무장에서 땀 흘리던 사이였다." % [fs[idx].name, ctx.name]
+		out.popups.append(b)
+	else:
+		var pay := mini(int(ctx.pay), maxi(0, int(s.money)))
+		s.money -= pay
+		s.rep = maxi(0, int(s.rep) - 1)
+		out.text = "%s은(는) 은자 주머니를 받아 들고 한참 산문을 올려다보다 내려갔다. (은자 -%d, 명성 -1)" % [ctx.name, pay]
+
+# 비무대회 상대 중 한 자리에 파문 제자가 다른 문파 대표로 나선다
+func _pick_tour_exile() -> void:
+	s.flags.erase("tour_exile")
+	var pool = []
+	for e in expelled():
+		if t() - int(e.t) >= 6:
+			pool.append(e)
+	if pool.is_empty() or randf() >= D.EXILE_TOUR_CHANCE:
+		return
+	var e: Dictionary = pool.pick_random()
+	s.flags["tour_exile"] = {"name": e.name, "stage": randi_range(0, 2), "face": e.get("face", "")}
+
+func _tour_duel(d: Dictionary, stage: int, tag: String) -> Array:
+	var foe: String = tour_foes()[stage]
+	var b = _duel(d, foe, tour_pow(stage), tag)
+	var ex: Dictionary = s.flags.get("tour_exile", {})
+	if ex.is_empty() or int(ex.stage) != stage:
+		return [b]
+	b.enemy = "%s 대표 %s" % [foe, ex.name]
+	b["foe_face"] = ex.get("face", "")
+	b["exile"] = ex.name
+	var pre = {"kind": "story", "title": "낯익은 이름", "face": ex.get("face", ""), "text": "대진표에 낯익은 이름이 있었다. %s 대표, %s.\n\n화산에서 파문당한 그 아이가 다른 문파의 옷을 입고 비무대에 올랐다. 관중석에서 수군거리는 소리가 들린다.\n\n「화산에서 쫓겨난 놈이라던데…」" % [foe, ex.name]}
+	return [pre, b]
 
 func _process_waiting(lines: Array) -> void:
 	for c in waiting().duplicate():
@@ -857,6 +1023,9 @@ func _random_event() -> Dictionary:
 		pool.append([2.0, _ev_quarrel])
 	if s.money >= 35:
 		pool.append([1.5, _ev_merchant])
+	var ex = _exile_candidate()
+	if not ex.is_empty():
+		pool.append([D.EXILE_EVENT_W, func(): return _ev_exile(ex)])
 	pool.append([1.5, _ev_old_master])
 	pool.append([2.0, _ev_bandit])
 	var troubled = _pick(func(d): return float(d.mind) >= 60.0 and int(d.injury) == 0)
@@ -973,6 +1142,8 @@ func resolve(ev: Dictionary, idx: int) -> Dictionary:
 		save()
 		return out
 	match ev.id:
+		"exile":
+			_resolve_exile(ctx, idx, out)
 		"lazy":
 			var d = find(ctx.id)
 			if idx == 0:
@@ -1102,8 +1273,9 @@ func resolve(ev: Dictionary, idx: int) -> Dictionary:
 				_tour_end(out, "불참")
 			else:
 				s.flags["tour_used"] = [int(fs[idx].id)]
+				_pick_tour_exile()
 				out.popups.append(_bracket(0))
-				out.popups.append(_duel(fs[idx], tour_foes()[0], tour_pow(0), "tour1"))
+				out.popups.append_array(_tour_duel(fs[idx], 0, "tour1"))
 		"tour_next":
 			var stage = int(ctx.stage)
 			var fs = _fighters(true, s.flags.get("tour_used", []))
@@ -1115,7 +1287,7 @@ func resolve(ev: Dictionary, idx: int) -> Dictionary:
 				var used: Array = s.flags.get("tour_used", [])
 				used.append(int(fs[idx].id))
 				s.flags["tour_used"] = used
-				out.popups.append(_duel(fs[idx], tour_foes()[stage], tour_pow(stage), "tour2" if stage == 1 else "tour3"))
+				out.popups.append_array(_tour_duel(fs[idx], stage, "tour2" if stage == 1 else "tour3"))
 	save()
 	return out
 
@@ -1177,6 +1349,16 @@ func finish_battle(b: Dictionary, won: bool) -> Dictionary:
 	var d = find(b.id)
 	var out = {"text": "", "popups": []}
 	match b.tag:
+		"exile":
+			if won:
+				s.rep += 6
+				out.text = "%s이(가) 검을 떨어뜨렸다.\n\n「…화산의 검은 여전하군.」\n\n그는 뒤돌아보지 않고 산을 내려갔다. (명성 +6)" % b.exile
+			else:
+				d.injury = 2
+				var lost := mini(30, maxi(0, int(s.money)))
+				s.money -= lost
+				s.rep = maxi(0, int(s.rep) - 3)
+				out.text = "%s이(가) 크게 다쳤다. %s은(는) 창고에서 은자를 챙겨 웃으며 사라졌다. (부상 2개월, 은자 -%d, 명성 -3)" % [d.name, b.exile, lost]
 		"bandit":
 			if won:
 				s.money += 35
@@ -1232,6 +1414,11 @@ func finish_battle(b: Dictionary, won: bool) -> Dictionary:
 				_tour_result("패")
 				out.text = "결승에서 졌다. 그래도 준우승이다. 화산의 이름이 천하에 다시 알려졌다. (명성 +15)"
 				_tour_end(out, "준우승")
+	if String(b.tag).begins_with("tour") and b.has("exile"):
+		if won:
+			out.text += "\n\n비무대를 내려가던 %s이(가) 걸음을 멈추고, 화산 쪽을 향해 짧게 고개를 숙였다." % b.exile
+		else:
+			out.text += "\n\n%s은(는) 화산 쪽을 돌아보지도 않고 비무대를 내려갔다." % b.exile
 	save()
 	return out
 
@@ -1259,6 +1446,7 @@ func tour_foes() -> Array:
 	return [TOUR_SECTS[i0], TOUR_SECTS[(i0 + 1) % n], TOUR_SECTS[(i0 + 2) % n]]
 
 func _tour_end(out: Dictionary, place: String) -> void:
+	s.flags.erase("tour_exile")
 	var hist: Array = s.flags.get("tour_history", [])
 	hist.append("%d년 %s" % [tour_year(), place])
 	s.flags["tour_history"] = hist

@@ -634,7 +634,73 @@ func _show_detail(d: Dictionary) -> void:
 			h.add_child(bar(float(d.arts[a]), Color(D.GRADE_COLOR[D.ARTS[a].grade]), 10))
 			h.add_child(L("%d" % int(d.arts[a]), 17, C_SUB, null, false))
 			c.add_child(h)
-	modal(d.name, "", [["닫기", close_modal, "normal"]], c)
+	var btns = [["닫기", close_modal, "normal"]]
+	if not d.master:
+		var why: String = g.release_block(d)
+		if why == "":
+			btns = [["하산시키기", _ask_send_down.bind(d), "small"], ["파문", _ask_expel.bind(d), "small"], ["닫기", close_modal, "normal"]]
+		elif not d.get("heir", false):
+			c.add_child(L(why, 16, C_SUB))
+	modal(d.name, "", btns, c)
+
+# 내보내기 두 갈래: 하산(외문 제자로 정 있게) / 파문(바로 내쫓음)
+func _ask_send_down(d: Dictionary) -> void:
+	var job: Array = g.outer_job(int(d.realm))
+	var txt = "%s을(를) 하산시킨다.\n\n산을 내려가 %s 일을 하며 외문 제자로 남는다. 매달 은자 %d냥과 가끔 명성을 보내온다. (외문 제자는 %d명까지 소식을 보내온다)\n\n한번 내려간 제자는 다시 돌아오지 않는다." % [d.name, job[1], int(D.OUTER_MONEY[int(d.realm)]), D.OUTER_MAX]
+	modal("하산", txt, [["하산시킨다", _do_send_down.bind(d), "primary"], ["그만둔다", _show_detail.bind(d), "normal"]])
+
+func _do_send_down(d: Dictionary) -> void:
+	var err: String = g.send_down(int(d.id))
+	if err != "":
+		toast(err)
+		close_modal()
+		return
+	render()
+	modal_face = String(d.get("face", ""))
+	modal("하산", "%s이(가) 화산에 세 번 절을 올리고 산을 내려갔다.\n\n「어디에 있든 화산의 제자입니다.」\n\n(외문 제자 · %s)" % [d.name, g.outer_job(int(d.realm))[1]], [["잘 가거라", close_modal, "primary"]], null, false, null)
+
+func _ask_expel(d: Dictionary) -> void:
+	var txt = "%s을(를) 파문한다.\n\n자리는 바로 비지만, 명성이 %d 깎이고 남은 제자들의 마음이 흔들린다(심마 +%d).\n\n파문당한 제자는 화산을 원망하며 떠난다. 언젠가 다른 모습으로 다시 마주칠지도 모른다." % [d.name, D.EXPEL_REP, int(D.EXPEL_MIND)]
+	modal("파문", txt, [["파문한다", _do_expel.bind(d), "plum"], ["그만둔다", _show_detail.bind(d), "normal"]])
+
+func _do_expel(d: Dictionary) -> void:
+	var err: String = g.expel(int(d.id))
+	if err != "":
+		toast(err)
+		close_modal()
+		return
+	render()
+	_flash(Color(0.6, 0.1, 0.08, 0.35))
+	modal_face = String(d.get("face", ""))
+	modal("파문", "%s의 이름이 화산의 명부에서 지워졌다.\n\n산문을 나서던 그가 한 번 돌아보았다. 눈빛이 차가웠다." % d.name, [["확인", close_modal, "normal"]])
+
+# 시설 화면: 하산한 외문 제자 목록과 파문한 제자
+func _outer_panel() -> Control:
+	var op = panel(14, C_PANEL, Color(C_GOOD, 0.45))
+	var ov = vbox(6)
+	op.add_child(ov)
+	var th = hbox(8)
+	th.add_child(L("외문 제자", 23, C_GOOD, f_title, false))
+	th.add_child(L("매달 은자 +%d" % g.outer_income(), 17, C_SUB))
+	ov.add_child(th)
+	ov.add_child(L("하산한 제자들이 산 아래에서 일하며 소식을 보내온다. (%d/%d명)" % [g.outer().size(), D.OUTER_MAX], 16, C_SUB))
+	for i in range(g.outer().size() - 1, -1, -1):
+		var o: Dictionary = g.outer()[i]
+		var h = hbox(8)
+		if String(o.get("face", "")) != "":
+			h.add_child(_face_rect(o.face, 44, Color(D.RARITY[int(o.rarity)].color)))
+		var nv = vbox(2)
+		nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nv.add_child(L("%s · %s" % [tr_ui(o.name), tr_ui(D.REALMS[int(o.realm)])], 18, C_INK, f_bold))
+		nv.add_child(L("%s · 매달 은자 %d냥 · 지금까지 %d냥" % [o.job, g.outer_money(o), int(o.get("sent", 0))], 15, C_SUB))
+		h.add_child(nv)
+		ov.add_child(h)
+	if not g.expelled().is_empty():
+		var names = []
+		for e in g.expelled():
+			names.append(tr_ui(e.name))
+		ov.add_child(L("파문한 제자 · %s" % ", ".join(names), 15, C_BAD))
+	return op
 
 func _forge(d: Dictionary) -> void:
 	var err: String = g.forge(d)
@@ -964,6 +1030,8 @@ func _sect_view() -> Control:
 	for wc in g.waiting():
 		gv.add_child(L("객잔에서 기다리는 아이 · %s (%s) · %d개월 남음" % [wc.name, D.RARITY[int(wc.rarity)].name, maxi(0, int(wc.until) - g.t())], 16, C_PLUM))
 	v.add_child(gp)
+	if not g.outer().is_empty() or not g.expelled().is_empty():
+		v.add_child(_outer_panel())
 	# 시설
 	v.add_child(_section_title("시설", "매달 유지비 %d냥 (녹봉 포함)" % g.upkeep()))
 	for name in D.FACILITY_ORDER:
@@ -1191,7 +1259,7 @@ func _build_recruit() -> void:
 	var btns = []
 	if not recruit_release.is_empty():
 		c = vbox(10)
-		c.add_child(L("%s을(를) 받으려면 누군가 산을 내려가야 한다. 누구를 하산시키겠는가? (하산한 제자는 돌아오지 않는다)" % recruit_release.name, 18, C_INK))
+		c.add_child(L("%s을(를) 받으려면 누군가 산을 내려가야 한다. 누구를 하산시키겠는가? (하산한 제자는 돌아오지 않지만, 외문 제자가 되어 매달 은자를 보내온다)" % recruit_release.name, 18, C_INK))
 		for d in g.s.disciples:
 			if d.master or d.get("heir", false):
 				continue
@@ -1296,7 +1364,7 @@ func _release(d: Dictionary) -> void:
 		return
 	modal_builder = Callable()
 	render()
-	modal("하산과 입문", "%s이(가) 화산에 절을 올리고 산을 내려갔다.\n\n그 자리에 %s이(가) 들어왔다. %s · 근골 %d · 오성 %d · %s" % [d.name, cd.name, D.RARITY[int(cd.rarity)].name, int(cd.bone), int(cd.wit), cd.trait],
+	modal("하산과 입문", "%s이(가) 화산에 절을 올리고 산을 내려갔다. 외문 제자가 되어 %s 일을 하며 소식을 보내올 것이다.\n\n그 자리에 %s이(가) 들어왔다. %s · 근골 %d · 오성 %d · %s" % [d.name, g.outer_job(int(d.realm))[1], cd.name, D.RARITY[int(cd.rarity)].name, int(cd.bone), int(cd.wit), cd.trait],
 		[["환영한다", _next_popup, "primary"]])
 
 func _flip(p: Control, idx: int) -> void:
@@ -1686,6 +1754,8 @@ const SECT_FACE := {"무당파": "n_wudang", "소림사": "n_shaolin", "개방":
 	"무림맹 토벌대": "n_commander", "무림맹주": "n_jongni"}
 
 func _popup_face(p: Dictionary) -> String:
+	if p.has("face"):
+		return String(p.face)
 	if p.get("kind", "") == "story":
 		return STORY_FACE.get(p.get("title", ""), "")
 	var id: String = p.get("id", "")
@@ -1974,7 +2044,7 @@ func _build_duel() -> void:
 	duel_stage = DuelStage.new()
 	duel_stage.bg = _duel_bg()
 	duel_stage.my_tex = _face_tex(my_face)
-	duel_stage.foe_tex = _face_tex(SECT_FACE.get(duel.get("sect", ""), ""))
+	duel_stage.foe_tex = _face_tex(duel.get("foe_face", "") if duel.get("foe_face", "") != "" else SECT_FACE.get(duel.get("sect", ""), ""))
 	duel_stage.my_name = "%s · %s" % [tr_ui(duel.name), tr_ui("무력 %d" % int(duel.pow))]
 	duel_stage.foe_name = "%s · %s" % [tr_ui(duel.enemy), tr_ui("무력 %d" % int(duel.epow))]
 	duel_stage.hp_a = float(duel_st.hp_a)
